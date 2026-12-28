@@ -15,16 +15,24 @@ article{margin:22px 0;background:white;box-shadow:0 6px 25px #163f3009;border:1p
 #result{min-height:155px;font:22px/1.6 Georgia,serif;overflow-wrap:anywhere;padding:22px 0;max-height:42vh;overflow:auto}
 #result:empty:before{content:'Hier erscheint dein Text …';color:#859995}
 progress{width:100%;height:5px;accent-color:#147461}#copy{padding:7px 13px}small{color:#526866}input{accent-color:#145e50}
+#hint{border-left:4px solid #145e50;padding:2px 18px;margin:20px 0;background:#fff;border-radius:4px 14px 14px 4px}
+#load{background:#145e50;color:white}#hint small{display:block;margin:10px 0}
+#hint p{margin:10px 0}#status{max-width:100%;overflow-wrap:anywhere}
 </style>
 <main>
 <nav><b>▮▏▎▌▎ &nbsp; PREDIGT LIVE &nbsp; / &nbsp; V7</b><section><a href="https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons" target="_blank" rel="noopener">Modell</a><a href="https://github.com/asw-02/nemotron-3.5-asr-german-sermons" target="_blank" rel="noopener">GitHub</a></section></nav>
 <h1>Deutsch transkribieren</h1>
 <p>Sprich ins Mikrofon oder wähle eine Audiodatei bis 90 Sekunden. Die ersten Wörter erscheinen während der Erkennung und können sich noch ändern.</p>
-<p id="hint">Beim ersten Start werden rund 682 MB Modellgewichte geladen. Empfohlen sind ein Desktop-Browser und mehrere GB freier Arbeitsspeicher.</p><section><button id="load">Modell laden</button><button disabled id="mic">● &nbsp; Mikrofon starten</button><button disabled id="file">Audiodatei wählen</button><input id="upload" type="file" accept="audio/*" hidden><button disabled id="stop">Stopp</button></section>
-<article><div class="row"><strong id="status" role="status">Bereit zum Laden</strong><small id="time">0 / 90 s</small></div>
+<div id="hint">
+<p><strong>Das Modell benötigt eine Freigabe.</strong> <a href="https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons" target="_blank" rel="noopener">Zugriff beantragen ↗</a></p>
+<p>Nach der manuellen Freigabe kannst du dich anmelden und die Gewichte laden (ca. 682 MB). Verwende am besten einen Desktop-Browser mit mehreren GB freiem Arbeitsspeicher.</p>
+<section><button id="load">Mit Hugging Face anmelden &amp; laden</button><button id="local">Modelldateien wählen</button><input id="models" type="file" multiple accept=".onnx" hidden></section>
+<small>Schon heruntergeladen? Wähle Encoder, Decoder und Joiner aus dem <a target="_blank" rel="noopener" href="https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons/tree/main/int8">INT8-Ordner</a> gleichzeitig aus.</small>
+</div><section><button disabled id="mic">● &nbsp; Mikrofon starten</button><button disabled id="file">Audiodatei wählen</button><input id="upload" type="file" accept="audio/*" hidden><button disabled id="stop">Stopp</button></section>
+<article><div class="row"><strong id="status" role="status">Anmelden oder lokale Dateien wählen</strong><small id="time">0 / 90 s</small></div>
 <progress max="90" value="0"></progress><div id="result"></div>
 <div class="row"><label><input type="checkbox" id="clean" checked> „äh“ und „ähm“ ausblenden</label><button disabled id="copy">Text kopieren</button></div></article>
-<small>Die Erkennung läuft lokal im Browser. Deine Audiodaten bleiben auf deinem Gerät. Das Modell kann im Browser-Cache bleiben. Prüfe Namen und Zitate am Originalton.</small>
+<small>Die Erkennung läuft lokal im Browser. Deine Audiodaten bleiben auf deinem Gerät. Das Modell wird für diese Sitzung geladen. Prüfe Namen und Zitate am Originalton.</small>
 </main>
 <script>
 const $=id=>document.getElementById(id)
@@ -45,22 +53,109 @@ $('stop').onclick=()=>end()
 let worker
 function statusText(t){$('status').textContent=t}
 function controls(busy){$('mic').disabled=$('file').disabled=busy;$('stop').disabled=!busy}
-function failed(){
+function busy(value){$('load').disabled=$('local').disabled=value}
+function failed(message){
  end();worker?.terminate();worker=null
- controls(true);$('stop').disabled=true;$('load').hidden=false;$('load').disabled=false
- statusText('Fehler beim Laden oder Erkennen. Bitte am Desktop in Chrome oder Edge erneut versuchen.')
+ controls(true);$('stop').disabled=true;$('hint').hidden=false;busy(false)
+ statusText(typeof message==='string'?message:'Erkennung fehlgeschlagen. Prüfe den freien Arbeitsspeicher und lade das Modell erneut.')
 }
-$('load').onclick=()=>{
- $('load').disabled=true;statusText('Starte Browser-Erkennung …')
- worker=new Worker('engine.js')
- worker.onerror=failed
- worker.onmessage=({data:m})=>{
-  if(m.error)return failed()
-  if(m.status)statusText(m.status)
-  if(m.ready){controls(false);$('load').hidden=true;$('hint').hidden=true;statusText('Bereit · lokal im Browser')}
+const modelURL='https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons/resolve/5b726a84a2b408f28c60fd744f134b676945ebd0/int8/'
+const weights={
+ 'decoder.int8.onnx':'45be28b715bdf12c8429ca835ad589248faad1cb60ade1df3acebd663a73ee3c',
+ 'joiner.int8.onnx':'9e5055619f2cf39b87bb73593c6a261b3127e6678f60fdf2e4d7f96375632c3c',
+ 'encoder.int8.onnx':'bfb005b9d50f0883c83880500e1298876a8c224ddfa9c21c1058f6342a8d819c'
+}
+async function loadFiles(getFile){
+ busy(true)
+ try{
+  const files={}
+  for(const [name,hash] of Object.entries(weights)){
+   statusText('Lade '+name+' …')
+   const f=await getFile(name)
+   if(!f)return
+   const bytes=await f.arrayBuffer()
+   const digest=await crypto.subtle.digest('SHA-256',bytes)
+   if(Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')!==hash)
+    return failed('Die Datei '+name+' passt nicht zu V7. Bitte erneut herunterladen.')
+   files[name]=bytes
+  }
+  statusText('Starte Browser-Erkennung …')
+  worker=new Worker('engine.js?v=7g')
+  worker.onerror=failed
+  worker.onmessage=({data:m})=>{
+   if(m.error)return failed()
+   if(m.status)statusText(m.status)
+   if(m.ready){controls(false);$('hint').hidden=true;statusText('Bereit · lokal im Browser')}
+  }
+  worker.postMessage({files},Object.values(files))
+ }catch{failed('Dateien konnten nicht geladen werden. Prüfe die Verbindung oder wähle die drei lokalen V7-Dateien.')}
+}
+$('local').onclick=()=>$('models').click()
+$('models').onchange=e=>{
+ const items=Array.from(e.target.files)
+ e.target.value=''
+ if(!items.length)return
+ const files={}
+ for(const file of items)files[file.name.toLowerCase().replace(/ [(][0-9]+[)](?=[.]onnx$)/,'')]=file
+ if(!Object.keys(weights).every(k=>files[k]))return failed('Bitte encoder.int8.onnx, decoder.int8.onnx und joiner.int8.onnx gemeinsam auswählen.')
+ loadFiles(name=>files[name])
+}
+const redirect=location.origin+location.pathname
+const client=()=>window.huggingface?.variables?.OAUTH_CLIENT_ID
+async function endpoint(key){
+ const cfg=await (await fetch('https://huggingface.co/.well-known/openid-configuration')).json()
+ const url=new URL(cfg[key])
+ if(url.origin!=='https://huggingface.co')throw Error()
+ return url.href
+}
+$('load').onclick=async()=>{
+ if(window.top!==window.self){
+  window.open(redirect+'#signin','_blank','noopener')
+  statusText('Bitte im neuen Tab fortfahren. Falls nötig, Pop-ups erlauben.')
+  return
  }
- worker.postMessage('load')
+ busy(true)
+ try{
+  if(!client())throw Error()
+  const state=crypto.randomUUID(),verifier=crypto.randomUUID()+crypto.randomUUID()
+  sessionStorage.setItem('v7-proof',JSON.stringify({state,verifier}))
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
+  const challenge=btoa(String.fromCharCode(...new Uint8Array(hash))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
+  location.assign(await endpoint('authorization_endpoint')+'?'+new URLSearchParams({
+    client_id:client(),redirect_uri:redirect,response_type:'code',scope:'openid profile gated-repos',
+    state,code_challenge:challenge,code_challenge_method:'S256'}))
+ }catch{failed('Anmeldung nur im Hugging Face Space verfügbar. Du kannst auch lokale Modelldateien wählen.')}
 }
+async function callback(){
+ const q=new URLSearchParams(location.search)
+ if(!q.has('code')&&!q.has('error')){
+  if(location.hash==='#signin'&&self===top){history.replaceState(null,'',redirect);$('load').click()}
+  return
+ }
+ history.replaceState(null,'',redirect)
+ busy(true)
+ try{
+  const proof=JSON.parse(sessionStorage.getItem('v7-proof'))
+  sessionStorage.removeItem('v7-proof')
+  if(!proof||!client()||!q.has('code')||q.get('state')!==proof.state)throw Error()
+  statusText('Prüfe Modellzugriff …')
+  const r=await fetch(await endpoint('token_endpoint'),{method:'POST',body:new URLSearchParams({
+   client_id:client(),code:q.get('code'),grant_type:'authorization_code',redirect_uri:redirect,code_verifier:proof.verifier})})
+  if(!r.ok)throw Error()
+  const {access_token:token}=await r.json()
+  if(!token)throw Error()
+  await loadFiles(async name=>{
+   const resp=await fetch(modelURL+name,{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+   if([401,403].includes(resp.status)){
+    failed('Zugriff verweigert. Beantrage die Freigabe oder melde dich nach der Bestätigung erneut an.')
+    return null
+   }
+   if(!resp.ok)throw Error()
+   return resp
+  })
+ }catch{failed('Anmeldung nicht abgeschlossen. Bitte erneut anmelden oder lokale Dateien wählen.')}
+}
+window.addEventListener('load',callback)
 async function start(file){
  let ctx,stream,source,node,closed=false,ending=false,started=false,offset=0,data
  function release(){node?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close()}

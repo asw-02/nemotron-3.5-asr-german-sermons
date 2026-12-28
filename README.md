@@ -8,10 +8,13 @@ An independent German fine-tune of [NVIDIA Nemotron 3.5 ASR Streaming 0.6B](http
 
 ## Get started
 
+[Request access](https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons) first. After manual approval, use a read token with access to the model for the Python runner.
+
 ~~~bash
 git clone https://github.com/asw-02/nemotron-3.5-asr-german-sermons.git
 cd nemotron-3.5-asr-german-sermons
 python -m pip install -r requirements.txt
+hf auth login
 python transcribe.py recording.wav
 ~~~
 
@@ -36,9 +39,9 @@ See [NOTICE](./NOTICE) for upstream revisions and [LICENSE](./LICENSE) for OpenM
 
 ## Browser demo
 
-The [free Hugging Face Space](https://huggingface.co/spaces/Asw02/nemotron-3.5-asr-german-sermons) runs the INT8 model on your device. Click **Modell laden**, then choose a short recording or start the microphone. The first download is about 682 MB. Use a recent desktop browser with WebAssembly SIMD and several GB of available memory. Audio stays in the browser. The Space loads ONNX Runtime Web 1.23.2 from jsDelivr. The benchmark above used native Python. WebAssembly speed and output can differ.
+The [free Hugging Face Space](https://huggingface.co/spaces/Asw02/nemotron-3.5-asr-german-sermons) runs the INT8 model on your device. Sign in after approval, or select the three downloaded INT8 ONNX files together. Then choose a recording or start the microphone. The first download is about 682 MB. Use a recent desktop browser with WebAssembly SIMD and several GB of available memory. Audio stays in the browser. The Space loads ONNX Runtime Web 1.23.2 from jsDelivr. The benchmark above used native Python. WebAssembly speed and output can differ.
 
-To serve the browser version locally, run `python -m http.server 8000 --bind 127.0.0.1 --directory web` and visit http://127.0.0.1:8000.
+To serve the browser version locally, run `python -m http.server 8000 --bind 127.0.0.1 --directory web` and visit http://127.0.0.1:8000. Use the local file picker there. OAuth is available on the hosted Space.
 
 ## Local Python demo
 

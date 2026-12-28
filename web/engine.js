@@ -2,24 +2,17 @@ const cdn='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/'
 importScripts(cdn+'ort.wasm.min.js')
 ort.env.wasm.numThreads=1
 ort.env.wasm.wasmPaths=cdn
-const base='https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons/resolve/5b726a84a2b408f28c60fd744f134b676945ebd0/int8/'
 const net={}, blank=13087
 let filter,pieces,buf,last,frames,n,ctx,beam
 const f32=(dims,data)=>new ort.Tensor('float32',data||new Float32Array(dims.reduce((a,b)=>a*b)),dims)
 const i64=x=>new ort.Tensor('int64',BigInt64Array.of(BigInt(x)),[1])
 const i32=(x,dims)=>new ort.Tensor('int32',Int32Array.of(x),dims)
-async function load(){
+async function load(files){
  filter=await (await fetch('frontend.json')).json()
  pieces=await (await fetch('pieces.json')).json()
  for(const name of ['encoder','decoder','joiner']){
-  const url=base+name+'.int8.onnx'
-  postMessage({status:'Lade '+name+' …'})
-  const cache=await caches.open('predigt-v7').catch(()=>null)
-  const hit=cache&&await cache.match(url)
-  const response=hit||await fetch(url,{credentials:'omit'})
-  if(!response.ok)throw Error('Modell-Download '+response.status)
-  if(cache&&!hit)cache.put(url,response.clone()).catch(()=>{})
-  const data=new Uint8Array(await response.arrayBuffer())
+  const data=new Uint8Array(files[name+'.int8.onnx'])
+  delete files[name+'.int8.onnx']
   postMessage({status:'Initialisiere '+name+' …'})
   net[name]=await ort.InferenceSession.create(data,{executionProviders:['wasm'],enableCpuMemArena:false})
  }
@@ -110,7 +103,7 @@ async function feed(x,final){
 let queue=Promise.resolve()
 onmessage=({data})=>{
  queue=queue.then(async()=>{
-  if(data==='load')return load()
+  if(data.files)return load(data.files)
   if(data==='start'){await reset();postMessage({started:true});return}
   return feed(data==='end'?new Float32Array():data,data==='end')
  }).catch(e=>{console.error(e);postMessage({error:String(e)})})
