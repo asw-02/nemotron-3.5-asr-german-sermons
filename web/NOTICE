@@ -1,0 +1,7 @@
+Independent V7 German ASR fine-tune by Asw02. No NVIDIA endorsement implied.
+Base model and tokenizer: NVIDIA Nemotron 3.5 ASR Streaming 0.6B
+https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b/tree/ea30d66debe3740a08b573244286791d423d6b3e
+560 ms ONNX graph template by csukuangfj2
+https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-2026-06-11/tree/2072aba9fb2d6ee6202b69e441761599ab7520b8
+V7 weights inserted and dynamically quantized for the ONNX export.
+OpenMDW-1.1: https://openmdw.ai/license/1-1/

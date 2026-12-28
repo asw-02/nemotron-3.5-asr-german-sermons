@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predigt live · V7</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142e31;background:#f3f5ef;font:16px/1.5 system-ui,sans-serif}
+main{width:min(840px,92%);margin:5vh auto}nav,section,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,.row{justify-content:space-between}nav{border-bottom:1px solid #cdd9d0;padding-bottom:18px}
+a{color:#176550;text-underline-offset:4px}b{letter-spacing:.08em;font-size:13px}
+h1{font:normal clamp(40px,7vw,68px)/1.1 Georgia,serif;letter-spacing:-.04em;margin:40px 0 14px}
+p{color:#496261;max-width:680px}button{border:1px solid #c6d6cd;background:#fff;color:#194441;border-radius:12px;font:inherit;font-weight:600;cursor:pointer;padding:12px 18px}
+button:hover{border-color:#136658}button:disabled{opacity:.5;cursor:default}#mic{background:#145e50;color:white}#stop{color:#a03928}
+article{margin:22px 0;background:white;box-shadow:0 6px 25px #163f3009;border:1px solid #dfe6dc;border-radius:20px;padding:24px}
+#result{min-height:155px;font:22px/1.6 Georgia,serif;overflow-wrap:anywhere;padding:22px 0;max-height:42vh;overflow:auto}
+#result:empty:before{content:'Hier erscheint dein Text …';color:#859995}
+progress{width:100%;height:5px;accent-color:#147461}#copy{padding:7px 13px}small{color:#526866}input{accent-color:#145e50}
+</style>
+<main>
+<nav><b>▮▏▎▌▎ &nbsp; PREDIGT LIVE &nbsp; / &nbsp; V7</b><section><a href="https://huggingface.co/Asw02/nemotron-3.5-asr-german-sermons" target="_blank" rel="noopener">Modell</a><a href="https://github.com/asw-02/nemotron-3.5-asr-german-sermons" target="_blank" rel="noopener">GitHub</a></section></nav>
+<h1>Deutsch transkribieren</h1>
+<p>Sprich ins Mikrofon oder wähle eine Audiodatei bis 90 Sekunden. Die ersten Wörter erscheinen während der Erkennung und können sich noch ändern.</p>
+<p id="hint">Beim ersten Start werden rund 682 MB Modellgewichte geladen. Empfohlen sind ein Desktop-Browser und mehrere GB freier Arbeitsspeicher.</p><section><button id="load">Modell laden</button><button disabled id="mic">● &nbsp; Mikrofon starten</button><button disabled id="file">Audiodatei wählen</button><input id="upload" type="file" accept="audio/*" hidden><button disabled id="stop">Stopp</button></section>
+<article><div class="row"><strong id="status" role="status">Bereit zum Laden</strong><small id="time">0 / 90 s</small></div>
+<progress max="90" value="0"></progress><div id="result"></div>
+<div class="row"><label><input type="checkbox" id="clean" checked> „äh“ und „ähm“ ausblenden</label><button disabled id="copy">Text kopieren</button></div></article>
+<small>Die Erkennung läuft lokal im Browser. Deine Audiodaten bleiben auf deinem Gerät. Das Modell kann im Browser-Cache bleiben. Prüfe Namen und Zitate am Originalton.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let raw='',end=()=>{}
+function render(){
+ const text=$('clean').checked?raw.replace(/(^|[\s,])ähm?(?=[\s,.!?]|$),?/giu,' ').replace(/\s+([,.!?])/g,'$1').replace(/\s+/g,' ').trim():raw
+ $('result').textContent=text
+ $('result').scrollTop=$('result').scrollHeight
+ $('copy').disabled=!text
+}
+$('clean').onchange=render
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='Kopiert'}catch{$('copy').textContent='Bitte markieren'}setTimeout(()=>$('copy').textContent='Text kopieren',1600)}
+$('file').onclick=()=>$('upload').click()
+$('upload').onchange=e=>{const f=e.target.files[0];if(f)start(f);e.target.value=''}
+$('mic').onclick=()=>start()
+$('stop').onclick=()=>end()
+
+let worker
+function statusText(t){$('status').textContent=t}
+function controls(busy){$('mic').disabled=$('file').disabled=busy;$('stop').disabled=!busy}
+function failed(){
+ end();worker?.terminate();worker=null
+ controls(true);$('stop').disabled=true;$('load').hidden=false;$('load').disabled=false
+ statusText('Fehler beim Laden oder Erkennen. Bitte am Desktop in Chrome oder Edge erneut versuchen.')
+}
+$('load').onclick=()=>{
+ $('load').disabled=true;statusText('Starte Browser-Erkennung …')
+ worker=new Worker('engine.js')
+ worker.onerror=failed
+ worker.onmessage=({data:m})=>{
+  if(m.error)return failed()
+  if(m.status)statusText(m.status)
+  if(m.ready){controls(false);$('load').hidden=true;$('hint').hidden=true;statusText('Bereit · lokal im Browser')}
+ }
+ worker.postMessage('load')
+}
+async function start(file){
+ let ctx,stream,source,node,closed=false,ending=false,started=false,offset=0,data
+ function release(){node?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());if(ctx&&ctx.state!=='closed')ctx.close()}
+ function finish(message){if(closed)return;closed=true;release();controls(false);statusText(message);end=()=>{}}
+ function send(x){offset+=x.length;worker.postMessage(x,[x.buffer])}
+ end=()=>{if(ending||closed)return;ending=true;$('stop').disabled=true;release();if(started){worker.postMessage('end');statusText('Abschluss …')}else finish('Gestoppt')}
+ function next(){if(ending||closed)return;if(offset>=data.length)return end();send(data.slice(offset,offset+8960))}
+ controls(true);statusText('Audio vorbereiten …')
+ raw='';render();document.querySelector('progress').value=0;$('time').textContent='0 / 90 s'
+ try{
+  if(file){
+   if(file.size>30000000)throw Error('Bitte maximal 30 MB wählen.')
+   const audio=await new OfflineAudioContext(1,1,16000).decodeAudioData(await file.arrayBuffer())
+   if(audio.duration>90)throw Error('Bitte maximal 90 Sekunden auswählen.')
+   data=new Float32Array(audio.length)
+   for(let c=0;c<audio.numberOfChannels;c++){const ch=audio.getChannelData(c);for(let i=0;i<data.length;i++)data[i]+=ch[i]/audio.numberOfChannels}
+  }else{
+   ctx=new AudioContext({sampleRate:16000});await ctx.resume()
+   stream=await navigator.mediaDevices.getUserMedia({audio:true})
+  }
+  if(closed){release();return}
+  worker.onmessage=({data:m})=>{
+   if(m.error)return failed()
+   if(m.started){
+    if(ending)return
+    if(file){statusText('Transkribiere …');next();return}
+    statusText('Mikrofon aktiv')
+    source=ctx.createMediaStreamSource(stream);node=ctx.createScriptProcessor(4096,1,1)
+    node.onaudioprocess=e=>{if(ending||closed)return;send(e.inputBuffer.getChannelData(0).slice(0,1440000-offset));if(offset>=1440000)end()}
+    source.connect(node);node.connect(ctx.destination);return
+   }
+   raw=m.text;render();$('time').textContent=m.seconds.toFixed(1)+' / 90 s';document.querySelector('progress').value=m.seconds
+   if(m.final)return finish(raw?'Fertig':'Keine Sprache erkannt')
+   if(file)next()
+  }
+  started=true;worker.postMessage('start')
+ }catch(e){finish(file?(e.message.startsWith('Bitte')?e.message:'Datei nicht lesbar. Bitte WAV versuchen.'):'Mikrofon nicht verfügbar. Bitte Zugriff erlauben oder Datei wählen.')}
+}
+</script>
+</html>

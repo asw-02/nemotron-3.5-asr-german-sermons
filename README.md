@@ -34,7 +34,13 @@ WER ignores case and punctuation. Automatic Astra references omit those fillers 
 
 See [NOTICE](./NOTICE) for upstream revisions and [LICENSE](./LICENSE) for OpenMDW-1.1.
 
-## Local demo
+## Browser demo
+
+The [free Hugging Face Space](https://huggingface.co/spaces/Asw02/nemotron-3.5-asr-german-sermons) runs the INT8 model on your device. Click **Modell laden**, then choose a short recording or start the microphone. The first download is about 682 MB. Use a recent desktop browser with WebAssembly SIMD and several GB of available memory. Audio stays in the browser. The Space loads ONNX Runtime Web 1.23.2 from jsDelivr. The benchmark above used native Python. WebAssembly speed and output can differ.
+
+To serve the browser version locally, run `python -m http.server 8000 --bind 127.0.0.1 --directory web` and visit http://127.0.0.1:8000.
+
+## Local Python demo
 
 After installing the requirements, run `python app.py` and open http://localhost:7860. Allow microphone access or select an audio file. This single-session demo accepts up to 90 seconds of audio. The standalone WAV command has no demo duration limit. For private audio run locally. The web interface sends audio to its server for inference.
 
